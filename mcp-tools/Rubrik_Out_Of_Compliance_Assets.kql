@@ -55,14 +55,20 @@ let Protection = union isfuzzy=true (
 ), RubrikProtectionStatus_CL;
 Protection
 | where TimeGenerated >= ago(lookback)
-| where ComplianceStatus == "OutOfCompliance"
-    or ArchivalComplianceStatus == "OutOfCompliance"
-    or ReplicationComplianceStatus == "OutOfCompliance"
+| summarize arg_max(TimeGenerated, *) by AssetId
+| extend
+    ProtectionStatusNorm = tolower(replace_string(tostring(ProtectionStatus), '_', '')),
+    ComplianceStatusNorm = tolower(replace_string(tostring(ComplianceStatus), '_', '')),
+    ArchivalComplianceStatusNorm = tolower(replace_string(tostring(ArchivalComplianceStatus), '_', '')),
+    ReplicationComplianceStatusNorm = tolower(replace_string(tostring(ReplicationComplianceStatus), '_', ''))
+| where ComplianceStatusNorm in ("outofcompliance", "noncompliant")
+    or ArchivalComplianceStatusNorm in ("outofcompliance", "noncompliant")
+    or ReplicationComplianceStatusNorm in ("outofcompliance", "noncompliant")
 | summarize
     OutOfComplianceAssets = count(),
-    ArchivalGap = countif(ArchivalComplianceStatus == "OutOfCompliance"),
-    ReplicationGap = countif(ReplicationComplianceStatus == "OutOfCompliance"),
-    SnapshotGap = countif(ComplianceStatus == "OutOfCompliance"),
+    ArchivalGap = countif(ArchivalComplianceStatusNorm in ("outofcompliance", "noncompliant")),
+    ReplicationGap = countif(ReplicationComplianceStatusNorm in ("outofcompliance", "noncompliant")),
+    SnapshotGap = countif(ComplianceStatusNorm in ("outofcompliance", "noncompliant")),
     MissedSnapshots = sum(tolong(MissedSnapshots)),
     OldestLastSnapshot = min(todatetime(LastSnapshot)),
     NewestLastSnapshot = max(todatetime(LastSnapshot)),

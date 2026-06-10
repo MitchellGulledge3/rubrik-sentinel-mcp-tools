@@ -11,6 +11,8 @@ The repo does **not** ingest or generate telemetry. It assumes the customer alre
 | Rubrik Security Cloud Protection Status CCF connector | `RubrikProtectionStatus_CL` | Backup/protection posture fields such as `AssetName`, `ObjectType`, `ProtectionStatus`, `ComplianceStatus`, `SlaDomainName`, `MissedSnapshots`, `LocalStorage`, `ArchiveStorage`, `ReplicaStorage`, and `DataReduction` |
 | Rubrik webhook events Azure Function connector | `Rubrik_Anomaly_Data_CL`, `Rubrik_Ransomware_Data_CL`, `Rubrik_ThreatHunt_Data_CL`, `Rubrik_Events_Data_CL` | Event fields such as `severity_s`, `summary_s`, `custom_details_eventName_s`, `custom_details_objectName_s`, `custom_details_objectId_g`, `custom_details_objectType_s`, and cluster details |
 
+Protection-status tools reduce `RubrikProtectionStatus_CL` to the latest row per `AssetId` before counting or summing. This avoids over-counting the same asset across repeated connector polls.
+
 ## What this publishes
 
 `scripts/publish-mcp-tools.py` calls the Sentinel Platform Services authoring API and publishes each file in `mcp-tools/*.kql` as a Kqs custom MCP tool under one collection, defaulting to:

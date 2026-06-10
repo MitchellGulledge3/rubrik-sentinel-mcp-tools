@@ -55,6 +55,12 @@ let Protection = union isfuzzy=true (
 ), RubrikProtectionStatus_CL;
 Protection
 | where TimeGenerated >= ago(lookback)
+| summarize arg_max(TimeGenerated, *) by AssetId
+| extend
+    ProtectionStatusNorm = tolower(replace_string(tostring(ProtectionStatus), '_', '')),
+    ComplianceStatusNorm = tolower(replace_string(tostring(ComplianceStatus), '_', '')),
+    ArchivalComplianceStatusNorm = tolower(replace_string(tostring(ArchivalComplianceStatus), '_', '')),
+    ReplicationComplianceStatusNorm = tolower(replace_string(tostring(ReplicationComplianceStatus), '_', ''))
 | summarize
     Assets = count(),
     LocalStorageBytes = sum(tolong(LocalStorage)),

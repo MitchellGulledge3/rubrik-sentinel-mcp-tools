@@ -55,12 +55,18 @@ let Protection = union isfuzzy=true (
 ), RubrikProtectionStatus_CL;
 Protection
 | where TimeGenerated >= ago(lookback)
+| summarize arg_max(TimeGenerated, *) by AssetId
+| extend
+    ProtectionStatusNorm = tolower(replace_string(tostring(ProtectionStatus), '_', '')),
+    ComplianceStatusNorm = tolower(replace_string(tostring(ComplianceStatus), '_', '')),
+    ArchivalComplianceStatusNorm = tolower(replace_string(tostring(ArchivalComplianceStatus), '_', '')),
+    ReplicationComplianceStatusNorm = tolower(replace_string(tostring(ReplicationComplianceStatus), '_', ''))
 | extend
     SnapshotMissed = tolong(MissedSnapshots) > 0,
-    AnyOoc = ComplianceStatus == "OutOfCompliance"
-        or ArchivalComplianceStatus == "OutOfCompliance"
-        or ReplicationComplianceStatus == "OutOfCompliance",
-    NeverProtected = ProtectionStatus == "Unprotected" or AwaitingFirstFull == true or tolong(TotalSnapshots) == 0,
+    AnyOoc = ComplianceStatusNorm in ("outofcompliance", "noncompliant")
+        or ArchivalComplianceStatusNorm in ("outofcompliance", "noncompliant")
+        or ReplicationComplianceStatusNorm in ("outofcompliance", "noncompliant"),
+    NeverProtected = ProtectionStatusNorm in ("unprotected") or AwaitingFirstFull == true or tolong(TotalSnapshots) == 0,
     ArchivalLag = toint(ArchivalSnapshotLag),
     ReplicationLag = toint(ReplicationSnapshotLag),
     HasReplica = tolong(ReplicaStorage) > 0,

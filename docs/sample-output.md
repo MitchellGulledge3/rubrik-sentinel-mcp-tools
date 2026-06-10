@@ -1,6 +1,6 @@
 # Sample Output
 
-Captured with `run_tools.py` calling the published `Rubrik-Sentinel-MCP-Tools` custom MCP endpoint. Values are sanitized and representative of the result shapes an agent receives. The captured workspace had no production Rubrik rows, so the live previews intentionally show zero-row/zero-count behavior while proving that the published tools execute successfully.
+Captured with `run_tools.py` calling the published `Rubrik-Sentinel-MCP-Tools` custom MCP endpoint. Values are sanitized and representative of the result shapes an agent receives. The captured workspace had no production Rubrik rows, so the live previews intentionally show zero-row/zero-count behavior while proving that the published tools execute successfully. Protection-status examples represent latest-row-per-asset semantics, not raw poll-event counts.
 
 ## Publish payload validation
 

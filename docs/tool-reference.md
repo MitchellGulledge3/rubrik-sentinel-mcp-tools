@@ -5,6 +5,8 @@ These tools are designed for agents that need precise, callable Sentinel capabil
 ## Shared design choices
 
 - **Protection posture table:** `RubrikProtectionStatus_CL`.
+- **Latest asset posture:** protection tools use `arg_max(TimeGenerated, *) by AssetId` before aggregating so repeated connector polls do not inflate asset counts or storage totals.
+- **Status normalization:** protection and compliance filters normalize enum spelling/casing, covering values like `OutOfCompliance`, `OUT_OF_COMPLIANCE`, and `Compliant`.
 - **Webhook event tables:** `Rubrik_Anomaly_Data_CL`, `Rubrik_Ransomware_Data_CL`, `Rubrik_ThreatHunt_Data_CL`, `Rubrik_Events_Data_CL`.
 - **Missing-table behavior:** event tools use `union isfuzzy=true` source aliases so alpha customers can publish/run them before every Rubrik event table is present.
 - **Authentication:** the consuming agent authenticates to Sentinel MCP; the tools themselves are read-only KQL.

@@ -55,15 +55,21 @@ let Protection = union isfuzzy=true (
 ), RubrikProtectionStatus_CL;
 Protection
 | where TimeGenerated >= ago(lookback)
+| summarize arg_max(TimeGenerated, *) by AssetId
+| extend
+    ProtectionStatusNorm = tolower(replace_string(tostring(ProtectionStatus), '_', '')),
+    ComplianceStatusNorm = tolower(replace_string(tostring(ComplianceStatus), '_', '')),
+    ArchivalComplianceStatusNorm = tolower(replace_string(tostring(ArchivalComplianceStatus), '_', '')),
+    ReplicationComplianceStatusNorm = tolower(replace_string(tostring(ReplicationComplianceStatus), '_', ''))
 | summarize
     Assets = count(),
-    Protected = countif(ProtectionStatus == "Protected"),
-    Unprotected = countif(ProtectionStatus == "Unprotected"),
+    Protected = countif(ProtectionStatusNorm in ("protected")),
+    Unprotected = countif(ProtectionStatusNorm in ("unprotected")),
     AwaitingFirstFull = countif(AwaitingFirstFull == true),
-    InCompliance = countif(ComplianceStatus in ("InCompliance", "Compliant")),
-    OutOfCompliance = countif(ComplianceStatus == "OutOfCompliance"),
-    ArchivalOutOfCompliance = countif(ArchivalComplianceStatus == "OutOfCompliance"),
-    ReplicationOutOfCompliance = countif(ReplicationComplianceStatus == "OutOfCompliance"),
+    InCompliance = countif(ComplianceStatusNorm in ("incompliance", "compliant")),
+    OutOfCompliance = countif(ComplianceStatusNorm in ("outofcompliance", "noncompliant")),
+    ArchivalOutOfCompliance = countif(ArchivalComplianceStatusNorm in ("outofcompliance", "noncompliant")),
+    ReplicationOutOfCompliance = countif(ReplicationComplianceStatusNorm in ("outofcompliance", "noncompliant")),
     TotalSnapshots = sum(tolong(TotalSnapshots)),
     TotalMissedSnapshots = sum(tolong(MissedSnapshots)),
     UniqueClusters = dcount(ClusterName),
