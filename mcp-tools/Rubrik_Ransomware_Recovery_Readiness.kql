@@ -1,0 +1,93 @@
+let lookback = 30d;
+let Protection = union isfuzzy=true (
+    datatable(
+        TimeGenerated:datetime,
+        AssetId:string,
+        AssetName:string,
+        ObjectType:string,
+        ObjectState:string,
+        ProtectionStatus:string,
+        ComplianceStatus:string,
+        ArchivalComplianceStatus:string,
+        ReplicationComplianceStatus:string,
+        LastSnapshot:datetime,
+        LatestArchivalSnapshot:datetime,
+        LatestReplicationSnapshot:datetime,
+        ProtectedOn:datetime,
+        PullTime:datetime,
+        Location:string,
+        ClusterName:string,
+        SlaDomainName:string,
+        WorkloadOrgName:string,
+        OrgName:string,
+        Fid:string,
+        OrgId:string,
+        AwaitingFirstFull:bool,
+        ArchivalSnapshotLag:int,
+        ReplicationSnapshotLag:int,
+        MissedSnapshots:int,
+        TotalSnapshots:int,
+        LocalSnapshots:int,
+        LocalSlaSnapshots:int,
+        LocalOnDemandSnapshots:int,
+        ArchiveSnapshots:int,
+        ReplicaSnapshots:int,
+        LocalStorage:long,
+        ArchiveStorage:long,
+        ReplicaStorage:long,
+        LocalEffectiveStorage:long,
+        LogicalBytes:long,
+        PhysicalBytes:long,
+        UsedBytes:long,
+        ProvisionedBytes:long,
+        TransferredBytes:long,
+        LocalProtectedData:long,
+        LocalMeteredData:long,
+        LastSnapshotLogicalBytes:long,
+        DataReduction:real,
+        LogicalDataReduction:real,
+        SourceProtocol:string,
+        NcdPolicyName:string,
+        NcdSnapshotType:string,
+        NcdLatestArchiveSnapshot:datetime,
+        SourceSystem:string
+    )[]
+), RubrikProtectionStatus_CL;
+Protection
+| where TimeGenerated >= ago(lookback)
+| extend
+    SnapshotMissed = tolong(MissedSnapshots) > 0,
+    AnyOoc = ComplianceStatus == "OutOfCompliance"
+        or ArchivalComplianceStatus == "OutOfCompliance"
+        or ReplicationComplianceStatus == "OutOfCompliance",
+    NeverProtected = ProtectionStatus == "Unprotected" or AwaitingFirstFull == true or tolong(TotalSnapshots) == 0,
+    ArchivalLag = toint(ArchivalSnapshotLag),
+    ReplicationLag = toint(ReplicationSnapshotLag),
+    HasReplica = tolong(ReplicaStorage) > 0,
+    HasArchive = tolong(ArchiveStorage) > 0
+| extend RecoveryReadiness = case(
+    NeverProtected, "Critical - No Recovery Point",
+    AnyOoc and SnapshotMissed, "High - SLA + Missed Snapshots",
+    AnyOoc or SnapshotMissed, "Medium - SLA Drift",
+    ArchivalLag > 7 or ReplicationLag > 7, "Medium - Lag Beyond 7d",
+    not(HasReplica) and not(HasArchive), "Medium - No Secondary Copy",
+    "Healthy"
+)
+| summarize
+    Assets = count(),
+    CriticalNoRecoveryPoint = countif(RecoveryReadiness == "Critical - No Recovery Point"),
+    HighSLAandMisses = countif(RecoveryReadiness == "High - SLA + Missed Snapshots"),
+    MediumSLA = countif(RecoveryReadiness == "Medium - SLA Drift"),
+    MediumLag = countif(RecoveryReadiness == "Medium - Lag Beyond 7d"),
+    MediumNoSecondary = countif(RecoveryReadiness == "Medium - No Secondary Copy"),
+    Healthy = countif(RecoveryReadiness == "Healthy"),
+    AvgArchivalLagDays = avg(ArchivalLag),
+    AvgReplicationLagDays = avg(ReplicationLag),
+    Tier1NoRecovery = countif(RecoveryReadiness == "Critical - No Recovery Point" and SlaDomainName has "Gold"),
+    PCIatRisk = countif(SlaDomainName has "PCI" and (AnyOoc or NeverProtected)),
+    TopAtRiskClusters = make_set_if(ClusterName, RecoveryReadiness != "Healthy", 10),
+    TopAtRiskObjects = make_set_if(AssetName, RecoveryReadiness in ("Critical - No Recovery Point", "High - SLA + Missed Snapshots"), 15)
+| extend
+    RecoveryReadinessPct = round(100.0 * toreal(Healthy) / iff(Assets == 0, 1.0, toreal(Assets)), 1),
+    BlastRadius = CriticalNoRecoveryPoint + HighSLAandMisses
+| project Assets, RecoveryReadinessPct, BlastRadius, CriticalNoRecoveryPoint, HighSLAandMisses, MediumSLA, MediumLag, MediumNoSecondary, Healthy, Tier1NoRecovery, PCIatRisk, AvgArchivalLagDays, AvgReplicationLagDays, TopAtRiskClusters, TopAtRiskObjects

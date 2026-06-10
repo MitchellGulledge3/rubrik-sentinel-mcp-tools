@@ -1,0 +1,79 @@
+let lookback = 30d;
+let AssetNameInput = tolower(trim(@" ", "{AssetName}"));
+let Protection = union isfuzzy=true (
+    datatable(
+        TimeGenerated:datetime,
+        AssetId:string,
+        AssetName:string,
+        ObjectType:string,
+        ObjectState:string,
+        ProtectionStatus:string,
+        ComplianceStatus:string,
+        ArchivalComplianceStatus:string,
+        ReplicationComplianceStatus:string,
+        LastSnapshot:datetime,
+        LatestArchivalSnapshot:datetime,
+        LatestReplicationSnapshot:datetime,
+        ProtectedOn:datetime,
+        PullTime:datetime,
+        Location:string,
+        ClusterName:string,
+        SlaDomainName:string,
+        WorkloadOrgName:string,
+        OrgName:string,
+        Fid:string,
+        OrgId:string,
+        AwaitingFirstFull:bool,
+        ArchivalSnapshotLag:int,
+        ReplicationSnapshotLag:int,
+        MissedSnapshots:int,
+        TotalSnapshots:int,
+        LocalSnapshots:int,
+        LocalSlaSnapshots:int,
+        LocalOnDemandSnapshots:int,
+        ArchiveSnapshots:int,
+        ReplicaSnapshots:int,
+        LocalStorage:long,
+        ArchiveStorage:long,
+        ReplicaStorage:long,
+        LocalEffectiveStorage:long,
+        LogicalBytes:long,
+        PhysicalBytes:long,
+        UsedBytes:long,
+        ProvisionedBytes:long,
+        TransferredBytes:long,
+        LocalProtectedData:long,
+        LocalMeteredData:long,
+        LastSnapshotLogicalBytes:long,
+        DataReduction:real,
+        LogicalDataReduction:real,
+        SourceProtocol:string,
+        NcdPolicyName:string,
+        NcdSnapshotType:string,
+        NcdLatestArchiveSnapshot:datetime,
+        SourceSystem:string
+    )[]
+), RubrikProtectionStatus_CL;
+Protection
+| where TimeGenerated >= ago(lookback)
+| where isnotempty(AssetNameInput)
+| where tolower(AssetName) contains AssetNameInput or tolower(AssetId) contains AssetNameInput or tolower(Fid) contains AssetNameInput
+| extend
+    SnapshotMissed = tolong(MissedSnapshots) > 0,
+    AnyOoc = ComplianceStatus == "OutOfCompliance"
+        or ArchivalComplianceStatus == "OutOfCompliance"
+        or ReplicationComplianceStatus == "OutOfCompliance",
+    NeverProtected = ProtectionStatus == "Unprotected" or AwaitingFirstFull == true or tolong(TotalSnapshots) == 0,
+    HasReplica = tolong(ReplicaStorage) > 0,
+    HasArchive = tolong(ArchiveStorage) > 0
+| extend RecoveryReadiness = case(
+    NeverProtected, "Critical - No Recovery Point",
+    AnyOoc and SnapshotMissed, "High - SLA + Missed Snapshots",
+    AnyOoc or SnapshotMissed, "Medium - SLA Drift",
+    toint(ArchivalSnapshotLag) > 7 or toint(ReplicationSnapshotLag) > 7, "Medium - Lag Beyond 7d",
+    not(HasReplica) and not(HasArchive), "Medium - No Secondary Copy",
+    "Healthy"
+)
+| project TimeGenerated, AssetName, AssetId, ObjectType, ObjectState, ProtectionStatus, ComplianceStatus, ArchivalComplianceStatus, ReplicationComplianceStatus, LastSnapshot, LatestArchivalSnapshot, LatestReplicationSnapshot, ClusterName, SlaDomainName, OrgName, AwaitingFirstFull, MissedSnapshots, TotalSnapshots, ArchivalSnapshotLag, ReplicationSnapshotLag, LocalStorage, ArchiveStorage, ReplicaStorage, DataReduction, RecoveryReadiness
+| order by TimeGenerated desc
+| take 25

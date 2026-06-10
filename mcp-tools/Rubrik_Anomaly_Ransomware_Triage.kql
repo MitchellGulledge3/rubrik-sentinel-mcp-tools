@@ -1,0 +1,26 @@
+let lookback = 24h;
+let Anomalies = union isfuzzy=true (
+    datatable(TimeGenerated:datetime, severity_s:string, summary_s:string, custom_details_objectId_g:string, custom_details_objectName_s:string, custom_details_objectType_s:string, custom_details_clusterName_s:string, custom_details_clusterId_g:string)[]
+), Rubrik_Anomaly_Data_CL;
+let Ransomware = union isfuzzy=true (
+    datatable(TimeGenerated:datetime, severity_s:string, summary_s:string, custom_details_objectId_g:string, custom_details_objectName_s:string, custom_details_objectType_s:string, custom_details_clusterName_s:string, custom_details_clusterId_g:string)[]
+), Rubrik_Ransomware_Data_CL;
+let ThreatHunts = union isfuzzy=true (
+    datatable(TimeGenerated:datetime, severity_s:string, summary_s:string, custom_details_objectId_g:string, custom_details_objectName_s:string, custom_details_objectType_s:string, custom_details_clusterName_s:string, custom_details_clusterId_g:string)[]
+), Rubrik_ThreatHunt_Data_CL;
+union
+    (Anomalies | extend SourceTable = "Rubrik_Anomaly_Data_CL"),
+    (Ransomware | extend SourceTable = "Rubrik_Ransomware_Data_CL"),
+    (ThreatHunts | extend SourceTable = "Rubrik_ThreatHunt_Data_CL")
+| where TimeGenerated >= ago(lookback)
+| summarize
+    Events = count(),
+    CriticalEvents = countif(severity_s =~ "critical"),
+    HighEvents = countif(severity_s =~ "high"),
+    Objects = make_set(custom_details_objectName_s, 20),
+    ObjectTypes = make_set(custom_details_objectType_s, 10),
+    Clusters = make_set(coalesce(custom_details_clusterName_s, custom_details_clusterId_g), 10),
+    LatestSummary = arg_max(TimeGenerated, summary_s)
+    by SourceTable, Severity = severity_s
+| order by CriticalEvents desc, HighEvents desc, Events desc
+| take 50

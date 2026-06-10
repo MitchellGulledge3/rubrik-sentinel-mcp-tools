@@ -1,0 +1,73 @@
+let lookback = 30d;
+let Protection = union isfuzzy=true (
+    datatable(
+        TimeGenerated:datetime,
+        AssetId:string,
+        AssetName:string,
+        ObjectType:string,
+        ObjectState:string,
+        ProtectionStatus:string,
+        ComplianceStatus:string,
+        ArchivalComplianceStatus:string,
+        ReplicationComplianceStatus:string,
+        LastSnapshot:datetime,
+        LatestArchivalSnapshot:datetime,
+        LatestReplicationSnapshot:datetime,
+        ProtectedOn:datetime,
+        PullTime:datetime,
+        Location:string,
+        ClusterName:string,
+        SlaDomainName:string,
+        WorkloadOrgName:string,
+        OrgName:string,
+        Fid:string,
+        OrgId:string,
+        AwaitingFirstFull:bool,
+        ArchivalSnapshotLag:int,
+        ReplicationSnapshotLag:int,
+        MissedSnapshots:int,
+        TotalSnapshots:int,
+        LocalSnapshots:int,
+        LocalSlaSnapshots:int,
+        LocalOnDemandSnapshots:int,
+        ArchiveSnapshots:int,
+        ReplicaSnapshots:int,
+        LocalStorage:long,
+        ArchiveStorage:long,
+        ReplicaStorage:long,
+        LocalEffectiveStorage:long,
+        LogicalBytes:long,
+        PhysicalBytes:long,
+        UsedBytes:long,
+        ProvisionedBytes:long,
+        TransferredBytes:long,
+        LocalProtectedData:long,
+        LocalMeteredData:long,
+        LastSnapshotLogicalBytes:long,
+        DataReduction:real,
+        LogicalDataReduction:real,
+        SourceProtocol:string,
+        NcdPolicyName:string,
+        NcdSnapshotType:string,
+        NcdLatestArchiveSnapshot:datetime,
+        SourceSystem:string
+    )[]
+), RubrikProtectionStatus_CL;
+Protection
+| where TimeGenerated >= ago(lookback)
+| summarize
+    Assets = count(),
+    LocalStorageBytes = sum(tolong(LocalStorage)),
+    ArchiveStorageBytes = sum(tolong(ArchiveStorage)),
+    ReplicaStorageBytes = sum(tolong(ReplicaStorage)),
+    LogicalBytes = sum(tolong(LogicalBytes)),
+    PhysicalBytes = sum(tolong(PhysicalBytes)),
+    UsedBytes = sum(tolong(UsedBytes)),
+    AvgDataReduction = avg(toreal(DataReduction)),
+    AvgLogicalDataReduction = avg(toreal(LogicalDataReduction)),
+    PoorReductionAssets = countif(toreal(DataReduction) < 1.5)
+    by ClusterName
+| extend StorageGB = round(toreal(LocalStorageBytes) / 1073741824.0, 2)
+| order by LocalStorageBytes desc
+| project ClusterName, Assets, StorageGB, LogicalBytes, PhysicalBytes, UsedBytes, AvgDataReduction, AvgLogicalDataReduction, PoorReductionAssets, ArchiveStorageBytes, ReplicaStorageBytes
+| take 50

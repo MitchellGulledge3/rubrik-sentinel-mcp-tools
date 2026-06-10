@@ -1,0 +1,74 @@
+let lookback = 30d;
+let Protection = union isfuzzy=true (
+    datatable(
+        TimeGenerated:datetime,
+        AssetId:string,
+        AssetName:string,
+        ObjectType:string,
+        ObjectState:string,
+        ProtectionStatus:string,
+        ComplianceStatus:string,
+        ArchivalComplianceStatus:string,
+        ReplicationComplianceStatus:string,
+        LastSnapshot:datetime,
+        LatestArchivalSnapshot:datetime,
+        LatestReplicationSnapshot:datetime,
+        ProtectedOn:datetime,
+        PullTime:datetime,
+        Location:string,
+        ClusterName:string,
+        SlaDomainName:string,
+        WorkloadOrgName:string,
+        OrgName:string,
+        Fid:string,
+        OrgId:string,
+        AwaitingFirstFull:bool,
+        ArchivalSnapshotLag:int,
+        ReplicationSnapshotLag:int,
+        MissedSnapshots:int,
+        TotalSnapshots:int,
+        LocalSnapshots:int,
+        LocalSlaSnapshots:int,
+        LocalOnDemandSnapshots:int,
+        ArchiveSnapshots:int,
+        ReplicaSnapshots:int,
+        LocalStorage:long,
+        ArchiveStorage:long,
+        ReplicaStorage:long,
+        LocalEffectiveStorage:long,
+        LogicalBytes:long,
+        PhysicalBytes:long,
+        UsedBytes:long,
+        ProvisionedBytes:long,
+        TransferredBytes:long,
+        LocalProtectedData:long,
+        LocalMeteredData:long,
+        LastSnapshotLogicalBytes:long,
+        DataReduction:real,
+        LogicalDataReduction:real,
+        SourceProtocol:string,
+        NcdPolicyName:string,
+        NcdSnapshotType:string,
+        NcdLatestArchiveSnapshot:datetime,
+        SourceSystem:string
+    )[]
+), RubrikProtectionStatus_CL;
+Protection
+| where TimeGenerated >= ago(lookback)
+| where ComplianceStatus == "OutOfCompliance"
+    or ArchivalComplianceStatus == "OutOfCompliance"
+    or ReplicationComplianceStatus == "OutOfCompliance"
+| summarize
+    OutOfComplianceAssets = count(),
+    ArchivalGap = countif(ArchivalComplianceStatus == "OutOfCompliance"),
+    ReplicationGap = countif(ReplicationComplianceStatus == "OutOfCompliance"),
+    SnapshotGap = countif(ComplianceStatus == "OutOfCompliance"),
+    MissedSnapshots = sum(tolong(MissedSnapshots)),
+    OldestLastSnapshot = min(todatetime(LastSnapshot)),
+    NewestLastSnapshot = max(todatetime(LastSnapshot)),
+    AvgArchivalLagDays = avg(toint(ArchivalSnapshotLag)),
+    AvgReplicationLagDays = avg(toint(ReplicationSnapshotLag)),
+    Examples = make_set(AssetName, 10)
+    by ClusterName, SlaDomainName, ObjectType
+| order by OutOfComplianceAssets desc
+| take 50
